@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>智能集装箱装载3D可视化系统 | 重量优先·从车头装柜</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #F3F4F6;
+            color: #1F2937;
+            line-height: 1.5;
+        }
+        .container { max-width: 1600px; margin: 0 auto; padding: 20px; }
+        .header {
+            background: linear-gradient(135deg, #0F2B5E, #2563EB);
+            color: white;
+            padding: 24px 32px;
+            border-radius: 28px;
+            margin-bottom: 28px;
+            box-shadow: 0 12px 24px -12px rgba(0,0,0,0.25);
+        }
+        .header h1 { font-size: 28px; font-weight: 700; display: flex; align-items: center; gap: 12px; }
+        .header p { opacity: 0.85; margin-top: 8px; font-size: 14px; }
+        .main-grid {
+            display: grid;
+            grid-template-columns: 420px 1fr;
+            gap: 28px;
+            margin-bottom: 32px;
+        }
+        @media (max-width: 1100px) { .main-grid { grid-template-columns: 1fr; } }
+        .card {
+            background: white;
+            border-radius: 28px;
+            padding: 24px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+            border: 1px solid #E5E7EB;
+        }
+        .card-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #1E3A8A;
+            border-left: 5px solid #3B82F6;
+            padding-left: 16px;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .input-group { margin-bottom: 20px; }
+        label { font-weight: 600; font-size: 14px; display: block; margin-bottom: 6px; color: #374151; }
+        input, select { width: 100%; padding: 12px; border: 2px solid #E5E7EB; border-radius: 20px; font-size: 14px; transition: 0.2s; }
+        input:focus { border-color: #3B82F6; outline: none; box-shadow: 0 0 0 3px rgba(59,130,246,0.2); }
+        .dim-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 8px; }
+        .dim-grid div { text-align: center; font-size: 12px; color: #6B7280; margin-top: 4px; }
+        .volume-badge { background: #EFF6FF; padding: 12px; border-radius: 20px; text-align: center; margin: 16px 0; font-weight: 600; }
+        .button-group { display: flex; gap: 12px; margin: 20px 0 16px; flex-wrap: wrap; }
+        .btn { padding: 10px 18px; border-radius: 40px; font-weight: 600; border: none; cursor: pointer; transition: 0.2s; display: inline-flex; align-items: center; gap: 8px; justify-content: center; flex: 1; font-size: 13px; }
+        .btn-primary { background: #2563EB; color: white; }
+        .btn-primary:hover { background: #1D4ED8; transform: translateY(-2px); }
+        .btn-secondary { background: #10B981; color: white; }
+        .btn-outline { background: white; border: 2px solid #D1D5DB; color: #374151; }
+        .btn-outline:hover { background: #F9FAFB; border-color: #3B82F6; }
+        .product-list { max-height: 380px; overflow-y: auto; margin-top: 20px; }
+        .product-card {
+            background: #F9FAFB; border-radius: 20px; padding: 14px; margin-bottom: 12px;
+            border-left: 5px solid #3B82F6; display: flex; justify-content: space-between; align-items: center;
+            transition: 0.1s;
+        }
+        .product-info { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; font-size: 13px; }
+        .product-name { font-weight: 700; min-width: 100px; }
+        .product-dims { font-family: monospace; color: #4B5563; }
+        .actions { display: flex; gap: 8px; }
+        .edit-btn, .del-btn { background: none; border: none; cursor: pointer; padding: 6px; border-radius: 30px; transition: 0.2s; font-size: 16px; }
+        .edit-btn { color: #2563EB; }
+        .del-btn { color: #EF4444; }
+        .stats-row { display: flex; justify-content: space-between; gap: 12px; margin: 20px 0; }
+        .stat-card { background: #EFF6FF; border-radius: 24px; padding: 16px; text-align: center; flex: 1; }
+        .stat-value { font-size: 28px; font-weight: 800; color: #1E3A8A; }
+        .util-bar { background: #E5E7EB; border-radius: 30px; height: 12px; overflow: hidden; margin: 12px 0; }
+        .util-fill { background: linear-gradient(90deg, #10B981, #3B82F6); height: 100%; width: 0%; transition: width 0.3s; }
+        .container-options { display: flex; gap: 12px; margin: 20px 0; flex-wrap: wrap; }
+        .cont-opt { background: white; border: 2px solid #E5E7EB; border-radius: 24px; padding: 14px; flex: 1; cursor: pointer; transition: 0.2s; text-align: center; }
+        .cont-opt.recommend { border-color: #10B981; background: #F0FDF4; transform: scale(1.02); box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        .cont-opt:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(0,0,0,0.08); }
+        .badge-rec { background: #10B981; color: white; font-size: 10px; border-radius: 30px; padding: 2px 10px; display: inline-block; margin-bottom: 6px; }
+        .viz-container { width: 100%; height: 520px; background: #0A0F1C; border-radius: 24px; overflow: hidden; position: relative; margin-top: 12px; border: 1px solid #2D3A5E; }
+        .info-panel { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; margin-top: 20px; }
+        .info-item { background: #F3F4F6; border-radius: 24px; padding: 14px; text-align: center; }
+        .controls-bar { display: flex; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; gap: 12px; align-items: center; }
+        .ctrl-buttons { display: flex; gap: 8px; }
+        .ctrl-btn { background: #1F2937; color: white; border: none; width: 42px; height: 42px; border-radius: 30px; cursor: pointer; transition: 0.2s; }
+        .ctrl-btn:hover { background: #3B82F6; }
+        .truck-tag { position: absolute; top: 15px; left: 15px; background: rgba(0,0,0,0.65); backdrop-filter: blur(5px); padding: 6px 14px; border-radius: 40px; color: white; font-size: 12px; z-index: 10; pointer-events: none; font-weight: 500; }
+        @media (max-width: 640px) { .info-panel { grid-template-columns: 1fr 1fr; } .viz-container { height: 360px; } }
+        .toast { position: fixed; bottom: 24px; right: 24px; background: #1F2937; color: white; padding: 12px 24px; border-radius: 40px; z-index: 1500; box-shadow: 0 4px 12px rgba(0,0,0,0.2); font-size: 14px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1><i class="fas fa-weight-hanging"></i> 集装箱装载3D可视化系统</h1>
+        <p>重量优先 · 从车头底层开始装柜 · 真实比例堆叠 · 支持20GP/40GP/40HQ · 货物颜色区分</p>
+    </div>
+
+    <div class="main-grid">
+        <!-- 左侧货物管理面板 -->
+        <div class="card">
+            <div class="card-title"><i class="fas fa-boxes"></i> 货物管理 (重量优先装柜)</div>
+            <div class="input-group">
+                <label>产品名称</label>
+                <input type="text" id="prodName" placeholder="例: 重型机械" value="重货A">
+            </div>
+            <div class="input-group">
+                <label>尺寸 (cm) 长 × 宽 × 高</label>
+                <div class="dim-grid">
+                    <div><input type="number" id="len" value="70" step="1"><div>长</div></div>
+                    <div><input type="number" id="wid" value="50" step="1"><div>宽</div></div>
+                    <div><input type="number" id="hei" value="45" step="1"><div>高</div></div>
+                </div>
+            </div>
+            <div class="input-group"><label>单件重量 (kg)</label><input type="number" id="wgt" value="85" step="0.5"></div>
+            <div class="input-group"><label>数量</label><input type="number" id="qty" value="3" min="1"></div>
+            <div class="volume-badge"><i class="fas fa-calculator"></i> 单件体积: <span id="singleVol">0.158</span> CBM</div>
+            <div class="button-group">
+                <button class="btn btn-primary" id="addBtn"><i class="fas fa-plus"></i> 添加产品</button>
+                <button class="btn btn-outline" id="resetAllBtn"><i class="fas fa-trash-alt"></i> 清空全部</button>
+                <button class="btn btn-outline" id="backupBtn"><i class="fas fa-database"></i> 备份数据</button>
+                <button class="btn btn-outline" id="restoreBtn"><i class="fas fa-upload"></i> 恢复备份</button>
+                <input type="file" id="restoreFile" accept=".json" style="display:none">
+            </div>
+            <div class="product-list" id="productListContainer">
+                <div style="text-align:center; padding:32px; color:#9CA3AF;"><i class="fas fa-box-open"></i> 暂无货物，请添加</div>
+            </div>
+            <div style="margin-top: 12px; background:#FEF3C7; border-radius: 16px; padding: 12px; font-size:12px; color:#92400E;">
+                <i class="fas fa-info-circle"></i> 装柜原则：按单件重量从重到轻排序，从车头(前壁)开始，逐层由下向上紧密排列，最大化空间利用率。
+            </div>
+        </div>
+
+        <!-- 右侧统计与3D控制 -->
+        <div class="card">
+            <div class="card-title"><i class="fas fa-chart-line"></i> 装载统计与推荐</div>
+            <div class="stats-row">
+                <div class="stat-card"><div class="stat-value" id="totalQty">0</div><div>总件数</div></div>
+                <div class="stat-card"><div class="stat-value" id="totalVol">0.00</div><div>总体积 (CBM)</div></div>
+                <div class="stat-card"><div class="stat-value" id="totalWgt">0.0</div><div>总重 (kg)</div></div>
+            </div>
+            <div class="util-bar"><div class="util-fill" id="utilFillBar"></div></div>
+            <div class="container-options" id="contOptions"></div>
+            <div class="button-group">
+                <button class="btn btn-secondary" id="refresh3DBtn"><i class="fas fa-sync-alt"></i> 重新生成3D装柜</button>
+                <button class="btn btn-outline" id="exportExcelBtn"><i class="fas fa-file-excel"></i> 导出Excel报表</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3D可视化区域 -->
+    <div class="card" style="padding: 20px;">
+        <div class="controls-bar">
+            <div><i class="fas fa-cube"></i> <strong>3D实景装柜</strong> <span style="font-size:12px; margin-left:8px;">(车头左侧 → 重量大优先底层，向后逐层堆叠)</span></div>
+            <div class="ctrl-buttons">
+                <select id="containerTypeSelect" style="width:150px; border-radius:40px; background:white;">
+                    <option value="20GP">20GP 标准箱 (28CBM)</option>
+                    <option value="40GP">40GP 标准箱 (48CBM)</option>
+                    <option value="40HQ" selected>40HQ 高柜 (68CBM)</option>
+                </select>
+                <button class="ctrl-btn" id="rotateCamBtn"><i class="fas fa-sync-alt"></i></button>
+                <button class="ctrl-btn" id="zoomInBtn"><i class="fas fa-search-plus"></i></button>
+                <button class="ctrl-btn" id="zoomOutBtn"><i class="fas fa-search-minus"></i></button>
+                <button class="ctrl-btn" id="resetCamBtn"><i class="fas fa-home"></i></button>
+            </div>
+        </div>
+        <div id="threeCanvas" class="viz-container">
+            <div class="truck-tag"><i class="fas fa-truck-moving"></i> 牵引车头 | 装柜起点 → 货物向后填充 (重量大优先靠前底层)</div>
+        </div>
+        <div class="info-panel" id="infoPanel">
+            <div class="info-item"><div>集装箱</div><strong id="infoType">40HQ</strong></div>
+            <div class="info-item"><div>最大容积</div><strong id="infoMaxVol">68</strong> CBM</div>
+            <div class="info-item"><div>已用体积</div><strong id="infoUsedVol">0.00</strong> CBM</div>
+            <div class="info-item"><div>空间利用率</div><strong id="infoUtil">0%</strong></div>
+        </div>
+        <div style="background:#EFF6FF; border-radius: 20px; padding: 14px; margin-top: 16px; font-size:13px; color:#1E40AF;">
+            <i class="fas fa-arrow-right"></i> 装柜逻辑：按货物单重降序排序，从车头侧（集装箱前壁Z=0）开始，逐层由下至上，沿长度方向紧密排列。修改货物后点击「重新生成3D装柜」立即按重量优先原则同步。
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // 集装箱规格 (cm)
+    const CONTAINERS = {
+        '20GP': { name: '20GP', length: 589, width: 235, height: 239, maxCBM: 28, color: 0x3B82F6 },
+        '40GP': { name: '40GP', length: 1203, width: 235, height: 239, maxCBM: 48, color: 0x10B981 },
+        '40HQ': { name: '40HQ', length: 1203, width: 235, height: 269, maxCBM: 68, color: 0xEF4444 }
+    };
+    let currentContainer = '40HQ';
+    let products = [];          // 存储产品 { id, name, l, w, h, weight, qty, colorHex }
+    let scene, camera, renderer, controls, containerGroup, truckGroup;
+    let allCargoMeshes = [];
+    let isAutoRotate = false;
+
+    // DOM 元素
+    const prodNameInp = document.getElementById('prodName');
+    const lenInp = document.getElementById('len');
+    const widInp = document.getElementById('wid');
+    const heiInp = document.getElementById('hei');
+    const wgtInp = document.getElementById('wgt');
+    const qtyInp = document.getElementById('qty');
+    const addBtn = document.getElementById('addBtn');
+    const resetAllBtn = document.getElementById('resetAllBtn');
+    const refreshBtn = document.getElementById('refresh3DBtn');
+    const exportExcelBtn = document.getElementById('exportExcelBtn');
+    const containerSelect = document.getElementById('containerTypeSelect');
+    const productListDiv = document.getElementById('productListContainer');
+    const totalQtySpan = document.getElementById('totalQty');
+    const totalVolSpan = document.getElementById('totalVol');
+    const totalWgtSpan = document.getElementById('totalWgt');
+    const utilFillBar = document.getElementById('utilFillBar');
+    const contOptionsDiv = document.getElementById('contOptions');
+    const infoTypeSpan = document.getElementById('infoType');
+    const infoMaxVolSpan = document.getElementById('infoMaxVol');
+    const infoUsedVolSpan = document.getElementById('infoUsedVol');
+    const infoUtilSpan = document.getElementById('infoUtil');
+    const singleVolSpan = document.getElementById('singleVol');
+    const backupBtn = document.getElementById('backupBtn');
+    const restoreBtn = document.getElementById('restoreBtn');
+    const restoreFile = document.getElementById('restoreFile');
+
+    // 辅助函数
+    function updateSingleVolume() {
+        let l = parseFloat(lenInp.value) || 0, w = parseFloat(widInp.value) || 0, h = parseFloat(heiInp.value) || 0;
+        let vol = (l * w * h) / 1000000;
+        singleVolSpan.innerText = vol.toFixed(4);
+    }
+    [lenInp, widInp, heiInp].forEach(inp => inp.addEventListener('input', updateSingleVolume));
+    updateSingleVolume();
+
+    function showToast(msg) { let t = document.createElement('div'); t.className = 'toast'; t.innerText = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2500); }
+
+    // 更新统计数据 + UI
+    function updateStats() {
+        let totalQ = 0, totalV = 0, totalW = 0;
+        products.forEach(p => { totalQ += p.qty; totalV += (p.l * p.w * p.h / 1000000) * p.qty; totalW += p.weight * p.qty; });
+        totalQtySpan.innerText = totalQ;
+        totalVolSpan.innerText = totalV.toFixed(2);
+        totalWgtSpan.innerText = totalW.toFixed(1);
+        let spec = CONTAINERS[currentContainer];
+        let util = Math.min(100, (totalV / spec.maxCBM) * 100);
+        utilFillBar.style.width = `${util}%`;
+        infoUsedVolSpan.innerText = totalV.toFixed(2);
+        infoUtilSpan.innerText = `${util.toFixed(1)}%`;
+        infoTypeSpan.innerText = spec.name;
+        infoMaxVolSpan.innerText = spec.maxCBM;
+        renderProductListUI();
+        renderContainerOptions();
+    }
+
+    // 产品列表渲染 (编辑/删除)
+    function renderProductListUI() {
+        if (!products.length) {
+            productListDiv.innerHTML = `<div style="text-align:center; padding:32px; color:#9CA3AF;"><i class="fas fa-box-open"></i> 暂无产品，请添加货物</div>`;
+            return;
+        }
+        let html = '';
+        products.forEach((p, idx) => {
+            let volUnit = (p.l * p.w * p.h / 1000000).toFixed(3);
+            html += `
+                <div class="product-card">
+                    <div class="product-info">
+                        <span class="product-name">${escapeHtml(p.name)}</span>
+                        <span class="product-dims">${p.l}×${p.w}×${p.h} cm</span>
+                        <span>${p.weight}kg × ${p.qty}</span>
+                        <span style="color:#2563EB;">${(p.qty * volUnit).toFixed(2)} CBM</span>
+                    </div>
+                    <div class="actions">
+                        <button class="edit-btn" data-idx="${idx}"><i class="fas fa-edit"></i></button>
+                        <button class="del-btn" data-idx="${idx}"><i class="fas fa-trash"></i></button>
+                    </div>
+                </div>
+            `;
+        });
+        productListDiv.innerHTML = html;
+        document.querySelectorAll('.edit-btn').forEach(btn => btn.addEventListener('click', (e) => { let idx = parseInt(btn.dataset.idx); editProduct(idx); }));
+        document.querySelectorAll('.del-btn').forEach(btn => btn.addEventListener('click', (e) => { let idx = parseInt(btn.dataset.idx); deleteProduct(idx); }));
+    }
+    function escapeHtml(str) { return str.replace(/[&<>]/g, function(m){ if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+    function editProduct(idx) {
+        let p = products[idx];
+        let newName = prompt("编辑产品名称", p.name); if(newName) p.name = newName;
+        let newL = parseFloat(prompt("长度(cm)", p.l)); if(!isNaN(newL) && newL>0) p.l = newL;
+        let newW = parseFloat(prompt("宽度(cm)", p.w)); if(!isNaN(newW) && newW>0) p.w = newW;
+        let newH = parseFloat(prompt("高度(cm)", p.h)); if(!isNaN(newH) && newH>0) p.h = newH;
+        let newWgt = parseFloat(prompt("单重(kg)", p.weight)); if(!isNaN(newWgt) && newWgt>0) p.weight = newWgt;
+        let newQty = parseInt(prompt("数量", p.qty)); if(!isNaN(newQty) && newQty>0) p.qty = newQty;
+        updateStats();
+        refresh3DScene();
+    }
+    function deleteProduct(idx) { products.splice(idx,1); updateStats(); refresh3DScene(); }
+
+    // 添加产品 (自动生成随机颜色)
+    function addProductLogic() {
+        let name = prodNameInp.value.trim() || "货物";
+        let l = parseFloat(lenInp.value);
+        let w = parseFloat(widInp.value);
+        let h = parseFloat(heiInp.value);
+        let weight = parseFloat(wgtInp.value);
+        let qty = parseInt(qtyInp.value);
+        if (isNaN(l) || isNaN(w) || isNaN(h) || isNaN(weight) || isNaN(qty) || l<=0 || w<=0 || h<=0 || weight<=0 || qty<=0) {
+            alert("请填写有效的尺寸/重量/数量 (大于0)"); return;
+        }
+        let spec = CONTAINERS[currentContainer];
+        if (l > spec.length || w > spec.width || h > spec.height) {
+            alert(`货物尺寸超过当前集装箱限制！\n最大允许：长${spec.length}cm 宽${spec.width}cm 高${spec.height}cm`);
+            return;
+        }
+        // 随机明亮颜色
+        let colorHex = new THREE.Color().setHSL(Math.random(), 0.7, 0.55).getHex();
+        products.push({ id: Date.now(), name, l, w, h, weight, qty, colorHex });
+        updateStats();
+        refresh3DScene();  // 立即刷新3D展示
+        showToast(`已添加 ${name} x${qty} (单重${weight}kg)`);
+    }
+    addBtn.addEventListener('click', addProductLogic);
+    resetAllBtn.addEventListener('click', () => { if(confirm("清空所有产品？")){ products = []; updateStats(); refresh3DScene(); } });
+    
+    // 集装箱推荐选项
+    function renderContainerOptions() {
+        let totalV = products.reduce((s,p)=> s + (p.l*p.w*p.h/1000000)*p.qty, 0);
+        let html = '';
+        for(let [key, spec] of Object.entries(CONTAINERS)){
+            let util = (totalV / spec.maxCBM)*100;
+            let isRec = (util <=100 && util > 55 && totalV>0);
+            html += `<div class="cont-opt ${isRec ? 'recommend' : ''}" data-type="${key}">
+                        ${isRec ? '<div class="badge-rec">推荐</div>' : ''}
+                        <strong>${spec.name}</strong><br>
+                        <span style="font-size:12px;">${spec.maxCBM} CBM</span><br>
+                        <span style="font-size:12px;">利用率 ${util.toFixed(1)}%</span>
+                    </div>`;
+        }
+        contOptionsDiv.innerHTML = html;
+        document.querySelectorAll('.cont-opt').forEach(el => {
+            el.addEventListener('click', (e) => {
+                let type = el.dataset.type;
+                if(type) { containerSelect.value = type; currentContainer = type; updateStats(); refresh3DScene(); }
+            });
+        });
+    }
+    containerSelect.addEventListener('change', (e) => { currentContainer = e.target.value; updateStats(); refresh3DScene(); });
+
+    // ---------- 核心装柜算法：重量优先 + 从车头底层开始 ----------
+    function generatePlacements(containerSpec, productList) {
+        // 展开所有货物实例，并携带重量
+        let items = [];
+        productList.forEach(prod => {
+            for(let i=0; i<prod.qty; i++) {
+                items.push({ 
+                    l: prod.l, w: prod.w, h: prod.h, 
+                    color: prod.colorHex, name: prod.name, 
+                    weight: prod.weight 
+                });
+            }
+        });
+        // 重量降序优先，重量相同则体积降序
+        items.sort((a,b) => {
+            if (a.weight !== b.weight) return b.weight - a.weight;
+            else return (b.l*b.w*b.h) - (a.l*a.w*a.h);
+        });
+        
+        const L = containerSpec.length;   // Z轴方向长度 (前后)
+        const W = containerSpec.width;    // X轴方向宽度 (左右)
+        const H = containerSpec.height;   // Y轴方向高度
+        
+        let placements = []; // { l, w, h, posX, posY, posZ, color }
+        
+        // 层管理: 每一层有 baseY (底面Y坐标), height (当前层最大高度), occupied (占位矩形)
+        let layers = [];
+        
+        function tryPlaceInLayer(layer, itemL, itemW, itemH, containerL, containerW) {
+            let occupied = layer.occupied || [];
+            let step = 5; // 5cm扫描步长，保证精度
+            let maxZ = containerL - itemL;
+            let maxX = containerW - itemW;
+            // 从车头(Z=0)开始扫描，先Z后X，确保优先靠前
+            for(let z = 0; z <= maxZ; z += step) {
+                for(let x = 0; x <= maxX; x += step) {
+                    let collide = false;
+                    for(let occ of occupied) {
+                        if ( (x < occ.x + occ.w) && (x + itemW > occ.x) && (z < occ.z + occ.l) && (z + itemL > occ.z) ) {
+                            collide = true;
+                            break;
+                        }
+                    }
+                    if(!collide) {
+                        layer.occupied.push({ x, z, w: itemW, l: itemL, h: itemH });
+                        return { x, z };
+                    }
+                }
+            }
+            return null;
+        }
+        
+        for(let item of items) {
+            let placed = false;
+            // 简单旋转优化：长边沿集装箱长度方向，宽边沿宽度方向 (若适应)
+            let orient = { l: item.l, w: item.w, h: item.h };
+            if(item.w > item.l && item.w <= L && item.l <= W) orient = { l: item.w, w: item.l, h: item.h };
+            
+            // 尝试现有层或新建层
+            for(let i=0; i<=layers.length; i++) {
+                let layer;
+                let newLayerFlag = false;
+                if(i === layers.length) {
+                    let currentBaseY = layers.length ? (layers[layers.length-1].baseY + layers[layers.length-1].height) : 0;
+                    if(currentBaseY + orient.h > H) continue;
+                    layer = { baseY: currentBaseY, height: orient.h, occupied: [] };
+                    newLayerFlag = true;
+                } else {
+                    layer = layers[i];
+                    if(layer.baseY + orient.h > H) continue;
+                    // 允许该层高度扩展
+                }
+                let pos = tryPlaceInLayer(layer, orient.l, orient.w, orient.h, L, W);
+                if(pos) {
+                    if(newLayerFlag) layers.push(layer);
+                    // 更新层高
+                    if(orient.h > (layer.height || 0)) layer.height = orient.h;
+                    let px = pos.x + orient.w/2;
+                    let pz = pos.z + orient.l/2;
+                    let py = layer.baseY + orient.h/2;
+                    // 转换为Three场景坐标: 中心为(0,0,0), X: -W/2 .. W/2, Z: -L/2 .. L/2
+                    placements.push({
+                        l: orient.l, w: orient.w, h: orient.h,
+                        posX: px - W/2,
+                        posY: py,
+                        posZ: pz - L/2,
+                        color: item.color,
+                        name: item.name,
+                        weight: item.weight
+                    });
+                    placed = true;
+                    break;
+                }
+            }
+            if(!placed) {
+                console.warn(`无法放置货物: ${item.name} (${item.l}x${item.w}x${item.h} cm, ${item.weight}kg)`);
+            }
+        }
+        return placements;
+    }
+    
+    // 3D场景完全重建 (集装箱+卡车+货物)
+    function refresh3DScene() {
+        if(containerGroup) scene.remove(containerGroup);
+        if(truckGroup) scene.remove(truckGroup);
+        containerGroup = new THREE.Group();
+        truckGroup = new THREE.Group();
+        const spec = CONTAINERS[currentContainer];
+        
+        // 集装箱半透明实体
+        const boxGeom = new THREE.BoxGeometry(spec.width, spec.height, spec.length);
+        const containerMat = new THREE.MeshPhongMaterial({ color: spec.color, transparent: true, opacity: 0.08, side: THREE.DoubleSide });
+        const mainBox = new THREE.Mesh(boxGeom, containerMat);
+        mainBox.castShadow = true;
+        containerGroup.add(mainBox);
+        // 白色边框
+        const edgesGeo = new THREE.EdgesGeometry(boxGeom);
+        const edgesMat = new THREE.LineBasicMaterial({ color: 0xFFFFFF, linewidth: 1 });
+        const wireframe = new THREE.LineSegments(edgesGeo, edgesMat);
+        containerGroup.add(wireframe);
+        containerGroup.position.set(0, spec.height/2, 0);
+        
+        // 卡车车头 (放置在集装箱前壁负Z方向)
+        const cabGeom = new THREE.BoxGeometry(spec.width*0.8, 220, 180);
+        const truckMat = new THREE.MeshPhongMaterial({ color: 0x4B5563 });
+        const cab = new THREE.Mesh(cabGeom, truckMat);
+        cab.position.set(0, 110, -spec.length/2 - 100);
+        const hoodGeom = new THREE.BoxGeometry(spec.width*0.7, 130, 140);
+        const hood = new THREE.Mesh(hoodGeom, truckMat);
+        hood.position.set(0, 75, -spec.length/2 - 180);
+        const wheelGeo = new THREE.CylinderGeometry(32,32,28,16);
+        const wheelMat = new THREE.MeshPhongMaterial({ color: 0x111827 });
+        const wheelPos = [
+            [-spec.width/2+50, 32, -spec.length/2-120], [spec.width/2-50,32,-spec.length/2-120],
+            [-spec.width/2+50,32,-spec.length/2-30], [spec.width/2-50,32,-spec.length/2-30]
+        ];
+        wheelPos.forEach(pos => { let wl = new THREE.Mesh(wheelGeo, wheelMat); wl.rotation.z = Math.PI/2; wl.position.set(pos[0],pos[1],pos[2]); truckGroup.add(wl); });
+        truckGroup.add(cab, hood);
+        scene.add(truckGroup);
+        scene.add(containerGroup);
+        
+        // 移除旧货物
+        allCargoMeshes.forEach(m => scene.remove(m));
+        allCargoMeshes = [];
+        
+        // 生成货物布局 (重量优先)
+        let placements = generatePlacements(spec, products);
+        // 统计装载件数
+        let loadedCount = placements.length;
+        placements.forEach(p => {
+            const geom = new THREE.BoxGeometry(p.w, p.h, p.l);
+            const material = new THREE.MeshPhongMaterial({ color: p.color, emissive: 0x221100, shininess: 65 });
+            const cargo = new THREE.Mesh(geom, material);
+            cargo.position.set(p.posX, p.posY, p.posZ);
+            cargo.castShadow = true;
+            cargo.receiveShadow = false;
+            scene.add(cargo);
+            // 添加黑色边框增加立体感
+            const edgeGeom = new THREE.EdgesGeometry(geom);
+            const edgeMat = new THREE.LineBasicMaterial({ color: 0x000000 });
+            const edges = new THREE.LineSegments(edgeGeom, edgeMat);
+            cargo.add(edges);
+            allCargoMeshes.push(cargo);
+        });
+        updateStats();
+        showToast(`3D装柜已更新，成功装载 ${loadedCount} / ${products.reduce((s,p)=>s+p.qty,0)} 件 (重量优先)`);
+    }
+    
+    // 初始化Three场景
+    function initThree() {
+        const canvasDiv = document.getElementById('threeCanvas');
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0A0F1C);
+        scene.fog = new THREE.FogExp2(0x0A0F1C, 0.0002);
+        camera = new THREE.PerspectiveCamera(42, canvasDiv.clientWidth / canvasDiv.clientHeight, 1, 5000);
+        camera.position.set(850, 580, 1150);
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(canvasDiv.clientWidth, canvasDiv.clientHeight);
+        renderer.shadowMap.enabled = true;
+        canvasDiv.appendChild(renderer.domElement);
+        controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.autoRotate = false;
+        controls.target.set(0, 180, 0);
+        // 灯光系统
+        const ambient = new THREE.AmbientLight(0x404060);
+        scene.add(ambient);
+        const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        mainLight.position.set(400, 800, 600);
+        mainLight.castShadow = true;
+        scene.add(mainLight);
+        const fillLight = new THREE.PointLight(0x557799, 0.5);
+        fillLight.position.set(-300, 400, -400);
+        scene.add(fillLight);
+        const backLight = new THREE.PointLight(0xffaa66, 0.4);
+        backLight.position.set(200, 300, -700);
+        scene.add(backLight);
+        const gridHelper = new THREE.GridHelper(2600, 40, 0x4B5563, 0x2D3A5E);
+        gridHelper.position.y = -15;
+        scene.add(gridHelper);
+        
+        refresh3DScene(); // 初始生成
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            if (isAutoRotate) { controls.autoRotate = true; controls.update(); }
+            else { controls.autoRotate = false; controls.update(); }
+            renderer.render(scene, camera);
+        }
+        animate();
+        window.addEventListener('resize', () => {
+            const w = canvasDiv.clientWidth, h = canvasDiv.clientHeight;
+            camera.aspect = w/h; camera.updateProjectionMatrix(); renderer.setSize(w,h);
+        });
+        // 控制按钮
+        document.getElementById('rotateCamBtn').onclick = () => { isAutoRotate = !isAutoRotate; controls.autoRotate = isAutoRotate; };
+        document.getElementById('zoomInBtn').onclick = () => { camera.position.multiplyScalar(0.92); };
+        document.getElementById('zoomOutBtn').onclick = () => { camera.position.multiplyScalar(1.08); };
+        document.getElementById('resetCamBtn').onclick = () => { camera.position.set(850,580,1150); controls.target.set(0,180,0); controls.update(); isAutoRotate=false; controls.autoRotate=false; };
+    }
+    
+    refreshBtn.addEventListener('click', () => refresh3DScene());
+    
+    // Excel 导出 (列宽35，行高45，居中自动换行)
+    function exportToExcel() {
+        if(products.length === 0){ alert("无数据可导出"); return; }
+        let data = [["产品名称","长度(cm)","宽度(cm)","高度(cm)","单件重量(kg)","数量","总体积(CBM)","总重量(kg)"]];
+        products.forEach(p => {
+            let vol = (p.l * p.w * p.h / 1000000) * p.qty;
+            let wgt = p.weight * p.qty;
+            data.push([p.name, p.l, p.w, p.h, p.weight, p.qty, vol.toFixed(3), wgt.toFixed(1)]);
+        });
+        let ws = XLSX.utils.aoa_to_sheet(data);
+        ws['!cols'] = [{wch:35},{wch:35},{wch:35},{wch:35},{wch:35},{wch:35},{wch:35},{wch:35}];
+        let range = XLSX.utils.decode_range(ws['!ref']);
+        for(let R = range.s.r; R <= range.e.r; R++) {
+            if(!ws[`${XLSX.utils.encode_cell({r:R,c:0})}`]) continue;
+            ws[`!rows`] = ws[`!rows`] || [];
+            ws[`!rows`][R] = { hpt: 45 };
+            for(let C = range.s.c; C <= range.e.c; C++) {
+                let cell = ws[XLSX.utils.encode_cell({r:R,c:C})];
+                if(cell) { cell.s = { alignment: { horizontal: 'center', vertical: 'center', wrapText: true } }; }
+            }
+        }
+        let wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "集装箱装载清单");
+        XLSX.writeFile(wb, `整柜集货数据_重量优先_${new Date().toISOString().slice(0,19)}.xlsx`);
+        showToast("Excel导出成功");
+    }
+    exportExcelBtn.addEventListener('click', exportToExcel);
+    
+    // 备份恢复
+    backupBtn.addEventListener('click', () => {
+        let dataStr = JSON.stringify(products);
+        let blob = new Blob([dataStr], {type:"application/json"});
+        let url = URL.createObjectURL(blob);
+        let a = document.createElement('a'); a.href=url; a.download=`cargo_backup_${Date.now()}.json`; a.click(); URL.revokeObjectURL(url);
+        showToast("备份已保存");
+    });
+    restoreBtn.addEventListener('click', () => restoreFile.click());
+    restoreFile.addEventListener('change', (e) => {
+        let file = e.target.files[0];
+        if(!file) return;
+        let reader = new FileReader();
+        reader.onload = (ev) => {
+            try {
+                let loaded = JSON.parse(ev.target.result);
+                if(Array.isArray(loaded)) { products = loaded; updateStats(); refresh3DScene(); showToast("恢复备份成功"); }
+                else alert("无效备份文件");
+            } catch(ex){ alert("解析失败"); }
+        };
+        reader.readAsText(file);
+    });
+    
+    // 启动
+    updateSingleVolume();
+    initThree();
+    updateStats();
+    renderContainerOptions();
+</script>
+</body>
+</html>
